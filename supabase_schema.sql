@@ -357,14 +357,17 @@ create policy "Admins can do everything on admin_tickets" on public.admin_ticket
 -- ==========================================
 alter table public.admin_tickets add column if not exists image_url text;
 
+-- Private bucket: public object URLs bypass RLS, so images are served only via signed URLs.
 insert into storage.buckets (id, name, public) 
-values ('kanban_images', 'kanban_images', true)
-on conflict (id) do nothing;
+values ('kanban_images', 'kanban_images', false)
+on conflict (id) do update set public = false;
 
 create policy "Admins can upload kanban images" on storage.objects for insert to authenticated with check (bucket_id = 'kanban_images' and public.is_admin());
 create policy "Admins can update kanban images" on storage.objects for update to authenticated using (bucket_id = 'kanban_images' and public.is_admin());
 create policy "Admins can delete kanban images" on storage.objects for delete to authenticated using (bucket_id = 'kanban_images' and public.is_admin());
-create policy "Public can view kanban images" on storage.objects for select using (bucket_id = 'kanban_images');
+drop policy if exists "Public can view kanban images" on storage.objects;
+drop policy if exists "Admins can view kanban images" on storage.objects;
+create policy "Admins can view kanban images" on storage.objects for select to authenticated using (bucket_id = 'kanban_images' and public.is_admin());
 
 -- ==========================================
 -- BOAT IMAGES STORAGE BUCKET
