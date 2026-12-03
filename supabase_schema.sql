@@ -336,6 +336,24 @@ using (
 create policy "Bådsmænd kan slette opgaver" on public.boat_tasks for delete to authenticated
 using (auth.uid() = created_by OR public.is_baadsmand(boat_id));
 
+-- Slette-politikken stoler på created_by og boat_id, så kun admins må ændre dem
+create or replace function public.prevent_task_owner_change()
+returns trigger as $$
+begin
+  if (new.created_by is distinct from old.created_by
+      or new.boat_id is distinct from old.boat_id)
+     and not public.is_admin() then
+    raise exception 'created_by og boat_id kan ikke ændres på en opgave';
+  end if;
+  return new;
+end;
+$$ language plpgsql;
+
+drop trigger if exists prevent_task_owner_change on public.boat_tasks;
+create trigger prevent_task_owner_change
+  before update on public.boat_tasks
+  for each row execute procedure public.prevent_task_owner_change();
+
 -- ==========================================
 -- ADMIN KANBAN BOARD (TICKETS)
 -- ==========================================
