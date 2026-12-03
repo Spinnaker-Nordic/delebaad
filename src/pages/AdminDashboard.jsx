@@ -568,6 +568,30 @@ function TabSettings() {
   )
 }
 
+const KANBAN_BUCKET = 'kanban_images'
+const KANBAN_SIGNED_URL_TTL_SECONDS = 60 * 60
+
+// admin_tickets.image_url holds the object path; older rows hold a public object URL.
+function kanbanImagePath(imageUrl) {
+  if (!imageUrl) return null
+  const marker = `/object/public/${KANBAN_BUCKET}/`
+  const markerIndex = imageUrl.indexOf(marker)
+  if (markerIndex !== -1) return decodeURI(imageUrl.slice(markerIndex + marker.length).split('?')[0])
+  return /^[a-z]+:/i.test(imageUrl) ? null : imageUrl
+}
+
+async function withSignedKanbanImages(tickets) {
+  const paths = [...new Set(tickets.map(t => kanbanImagePath(t.image_url)).filter(Boolean))]
+  if (paths.length === 0) return tickets.map(t => ({ ...t, signedImageUrl: null }))
+  const { data, error } = await supabase.storage
+    .from(KANBAN_BUCKET)
+    .createSignedUrls(paths, KANBAN_SIGNED_URL_TTL_SECONDS)
+  const signedByPath = new Map(
+    !error && data ? data.filter(d => d.signedUrl).map(d => [d.path, d.signedUrl]) : []
+  )
+  return tickets.map(t => ({ ...t, signedImageUrl: signedByPath.get(kanbanImagePath(t.image_url)) || null }))
+}
+
 function TabKanban() {
   const [tickets, setTickets] = useState([])
   const [loading, setLoading] = useState(true)
@@ -580,7 +604,7 @@ function TabKanban() {
   async function fetchTickets() {
     setLoading(true)
     const { data } = await supabase.from('admin_tickets').select('*').order('created_at', { ascending: false })
-    if (data) setTickets(data)
+    if (data) setTickets(await withSignedKanbanImages(data))
     setLoading(false)
   }
 
@@ -632,25 +656,25 @@ function TabKanban() {
 
     try {
       const { error: uploadError } = await supabase.storage
-        .from('kanban_images')
+        .from(KANBAN_BUCKET)
         .upload(fileName, imageFile);
 
       if (uploadError) throw uploadError;
 
-      const { data: publicUrlData } = supabase.storage
-        .from('kanban_images')
-        .getPublicUrl(fileName);
-
-      const imageUrl = publicUrlData.publicUrl;
-
       const { error: updateError } = await supabase
         .from('admin_tickets')
-        .update({ image_url: imageUrl })
+        .update({ image_url: fileName })
         .eq('id', ticketId);
 
       if (updateError) throw updateError;
 
-      setTickets(prev => prev.map(t => t.id === ticketId ? { ...t, image_url: imageUrl } : t));
+      const { data: signedData, error: signError } = await supabase.storage
+        .from(KANBAN_BUCKET)
+        .createSignedUrl(fileName, KANBAN_SIGNED_URL_TTL_SECONDS);
+
+      if (signError) throw signError;
+
+      setTickets(prev => prev.map(t => t.id === ticketId ? { ...t, image_url: fileName, signedImageUrl: signedData.signedUrl } : t));
     } catch (err) {
       alert("Fejl ved upload af billede: " + err.message);
     } finally {
@@ -751,9 +775,9 @@ function TabKanban() {
                    </div>
                    {ticket.description && <p className="text-xs text-gray-600 mb-2">{ticket.description}</p>}
                    
-                   {ticket.image_url && (
+                   {ticket.signedImageUrl && (
                      <div className="mt-2 rounded overflow-hidden border border-gray-100">
-                       <img src={ticket.image_url} alt="Vedhæftet" className="w-full h-auto object-cover" />
+                       <img src={ticket.signedImageUrl} alt="Vedhæftet" className="w-full h-auto object-cover" />
                      </div>
                    )}
                    
