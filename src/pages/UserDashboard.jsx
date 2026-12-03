@@ -108,7 +108,7 @@ export default function UserDashboard() {
       
     if (error) {
       console.error('Kunne ikke gemme booking', error)
-      if (error.message.includes('overlapper')) {
+      if (error.code === '23P01' || error.message.includes('overlapper')) {
          alert('Beklager, reservationen kunne ikke gennemføres: Datoen er i mellemtiden blevet booket af en anden.')
       } else {
          alert('Der skete en fejl: ' + error.message)
