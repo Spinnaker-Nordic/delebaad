@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react'
 import { supabase, supabaseUrl, supabaseAnonKey } from '../lib/supabase'
+import { generateTemporaryPassword } from '../lib/password'
 import { createClient } from '@supabase/supabase-js'
 import { Settings, Users, Ship, Anchor, LogOut, Plus, Trash2, Mail, LayoutGrid, Copy, Edit2, Download, Share, Calendar as CalendarIcon, X } from 'lucide-react'
 import { useInstallPrompt } from '../hooks/useInstallPrompt'
@@ -424,7 +425,7 @@ function TabUsers() {
         }
       })
 
-      const tempPassword = 'Delebaad2026!'
+      const tempPassword = generateTemporaryPassword()
       
       const { data, error } = await tempSupabase.auth.signUp({
         email: newUser.email,
@@ -440,7 +441,7 @@ function TabUsers() {
         throw error
       }
 
-      alert(`Brugeren ${newUser.name} blev oprettet!\n\nEmail: ${newUser.email}\nMidlertidig kode: ${tempPassword}\n\nHusk at bede brugeren ændre sin kode når de logger ind. (Hvis Confirm Email er slået til i Supabase, skal de dog først bekræfte deres email via det link de lige har modtaget).`)
+      alert(`Brugeren ${newUser.name} blev oprettet!\n\nEmail: ${newUser.email}\nMidlertidig kode: ${tempPassword}\n\nKoden er unik for denne bruger og vises kun nu. Giv den til brugeren personligt, og husk at bede brugeren ændre sin kode når de logger ind. (Hvis Confirm Email er slået til i Supabase, skal de dog først bekræfte deres email via det link de lige har modtaget).`)
       setNewUser({ name: '', email: '' })
       
       // Vent lidt for at lade triggers køre i databasen
