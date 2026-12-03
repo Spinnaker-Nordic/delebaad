@@ -213,6 +213,28 @@ create trigger prevent_booking_overlap
   before insert or update on public.bookings
   for each row execute procedure public.check_booking_overlap();
 
+-- Triggeren ser ikke ucommittede rækker, så samtidige skrivninger kan begge slippe igennem den.
+-- Exclusion constraint'en håndhæves af indekset og afviser den sidste af to overlappende bookinger.
+create schema if not exists extensions;
+create extension if not exists btree_gist with schema extensions;
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_constraint
+    where conname = 'bookings_no_overlap'
+      and conrelid = 'public.bookings'::regclass
+  ) then
+    alter table public.bookings
+      add constraint bookings_no_overlap
+      exclude using gist (
+        boat_id with =,
+        tstzrange(start_date, end_date, '[)') with &&
+      );
+  end if;
+end
+$$;
+
 -- ==========================================
 -- NYE FEATURES (BÅDSMAND ROLLER)
 -- ==========================================
