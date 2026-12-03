@@ -122,9 +122,25 @@ with check (
   )
 );
 
--- Brugere kan slette eller ændre deres EGNE bookinger
+-- Brugere kan slette eller ændre deres EGNE bookinger, og kun på både de er medlem af.
+-- WITH CHECK gælder den opdaterede række, så boat_id ikke kan flyttes til en fremmed båd.
+-- Kolonnen skal kvalificeres som bookings.boat_id; ukvalificeret peger den på bm.boat_id.
+drop policy if exists "Users kan ændre og slette egne bookinger" on public.bookings;
 create policy "Users kan ændre og slette egne bookinger" on public.bookings for update to authenticated
-using (auth.uid() = user_id);
+using (
+  auth.uid() = user_id and
+  exists (
+    select 1 from public.boat_members bm
+    where bm.boat_id = bookings.boat_id and bm.user_id = auth.uid()
+  )
+)
+with check (
+  auth.uid() = user_id and
+  exists (
+    select 1 from public.boat_members bm
+    where bm.boat_id = bookings.boat_id and bm.user_id = auth.uid()
+  )
+);
 
 create policy "Users kan slette egne bookinger" on public.bookings for delete to authenticated
 using (auth.uid() = user_id);
