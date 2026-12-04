@@ -213,6 +213,22 @@ create trigger prevent_booking_overlap
   before insert or update on public.bookings
   for each row execute procedure public.check_booking_overlap();
 
+-- En booking må ikke flyttes til en anden båd via update (update-politikken tjekker kun user_id).
+create or replace function public.prevent_booking_boat_change()
+returns trigger as $$
+begin
+  if new.boat_id is distinct from old.boat_id then
+    raise exception 'boat_id kan ikke ændres på en booking';
+  end if;
+  return new;
+end;
+$$ language plpgsql;
+
+drop trigger if exists booking_boat_id_immutable on public.bookings;
+create trigger booking_boat_id_immutable
+  before update on public.bookings
+  for each row execute procedure public.prevent_booking_boat_change();
+
 -- ==========================================
 -- NYE FEATURES (BÅDSMAND ROLLER)
 -- ==========================================
@@ -335,6 +351,26 @@ using (
 
 create policy "Bådsmænd kan slette opgaver" on public.boat_tasks for delete to authenticated
 using (auth.uid() = created_by OR public.is_baadsmand(boat_id));
+
+-- RLS WITH CHECK kan ikke se den gamle række, så en opgave må ikke flyttes til en anden båd
+-- eller skifte opretter (slette-politikken stoler på created_by).
+create or replace function public.prevent_task_reassignment()
+returns trigger as $$
+begin
+  if new.boat_id is distinct from old.boat_id then
+    raise exception 'boat_id kan ikke ændres på en opgave';
+  end if;
+  if new.created_by is distinct from old.created_by then
+    raise exception 'created_by kan ikke ændres på en opgave';
+  end if;
+  return new;
+end;
+$$ language plpgsql;
+
+drop trigger if exists task_boat_id_immutable on public.boat_tasks;
+create trigger task_boat_id_immutable
+  before update on public.boat_tasks
+  for each row execute procedure public.prevent_task_reassignment();
 
 -- ==========================================
 -- ADMIN KANBAN BOARD (TICKETS)
