@@ -122,12 +122,26 @@ with check (
   )
 );
 
--- Brugere kan slette eller ændre deres EGNE bookinger
+-- Brugere kan slette eller ændre deres EGNE bookinger, så længe de stadig er medlem af båden
+drop policy if exists "Users kan ændre og slette egne bookinger" on public.bookings;
 create policy "Users kan ændre og slette egne bookinger" on public.bookings for update to authenticated
-using (auth.uid() = user_id);
+using (
+  auth.uid() = user_id and
+  exists (
+    select 1 from public.boat_members bm
+    where bm.boat_id = bookings.boat_id and bm.user_id = auth.uid()
+  )
+);
 
+drop policy if exists "Users kan slette egne bookinger" on public.bookings;
 create policy "Users kan slette egne bookinger" on public.bookings for delete to authenticated
-using (auth.uid() = user_id);
+using (
+  auth.uid() = user_id and
+  exists (
+    select 1 from public.boat_members bm
+    where bm.boat_id = bookings.boat_id and bm.user_id = auth.uid()
+  )
+);
 
 -- SETTINGS
 -- Alle brugere kan læse globale settings
@@ -187,8 +201,15 @@ with check (
   )
 );
 
+drop policy if exists "Users kan slette egne logs" on public.boat_logs;
 create policy "Users kan slette egne logs" on public.boat_logs for delete to authenticated
-using (auth.uid() = user_id);
+using (
+  auth.uid() = user_id and
+  exists (
+    select 1 from public.boat_members bm
+    where bm.boat_id = boat_logs.boat_id and bm.user_id = auth.uid()
+  )
+);
 
 -- 8. Booking Validering (Epic D)
 create or replace function public.check_booking_overlap()
@@ -247,12 +268,28 @@ with check (public.is_baadsmand(id));
 -- Tillad DELETE af andres bookinger
 drop policy if exists "Bådsmænd kan slette andres bookinger" on public.bookings;
 create policy "Bådsmænd kan slette andres bookinger" on public.bookings for delete to authenticated
-using (public.is_baadsmand(boat_id) OR auth.uid() = user_id);
+using (
+  public.is_baadsmand(boat_id) or (
+    auth.uid() = user_id and
+    exists (
+      select 1 from public.boat_members bm
+      where bm.boat_id = bookings.boat_id and bm.user_id = auth.uid()
+    )
+  )
+);
 
 -- Tillad DELETE af logs
 drop policy if exists "Bådsmænd kan slette logs" on public.boat_logs;
 create policy "Bådsmænd kan slette logs" on public.boat_logs for delete to authenticated
-using (public.is_baadsmand(boat_id) OR auth.uid() = user_id);
+using (
+  public.is_baadsmand(boat_id) or (
+    auth.uid() = user_id and
+    exists (
+      select 1 from public.boat_members bm
+      where bm.boat_id = boat_logs.boat_id and bm.user_id = auth.uid()
+    )
+  )
+);
 
 -- ==========================================
 -- EPIC B: Udgifter & Økonomi
@@ -285,8 +322,17 @@ with check (
   )
 );
 
+drop policy if exists "Users kan slette egne udgifter" on public.boat_expenses;
 create policy "Users kan slette egne udgifter" on public.boat_expenses for delete to authenticated
-using (auth.uid() = paid_by_user_id OR public.is_baadsmand(boat_id));
+using (
+  public.is_baadsmand(boat_id) or (
+    auth.uid() = paid_by_user_id and
+    exists (
+      select 1 from public.boat_members bm
+      where bm.boat_id = boat_expenses.boat_id and bm.user_id = auth.uid()
+    )
+  )
+);
 
 
 -- ==========================================
@@ -333,8 +379,17 @@ using (
   )
 );
 
+drop policy if exists "Bådsmænd kan slette opgaver" on public.boat_tasks;
 create policy "Bådsmænd kan slette opgaver" on public.boat_tasks for delete to authenticated
-using (auth.uid() = created_by OR public.is_baadsmand(boat_id));
+using (
+  public.is_baadsmand(boat_id) or (
+    auth.uid() = created_by and
+    exists (
+      select 1 from public.boat_members bm
+      where bm.boat_id = boat_tasks.boat_id and bm.user_id = auth.uid()
+    )
+  )
+);
 
 -- ==========================================
 -- ADMIN KANBAN BOARD (TICKETS)
